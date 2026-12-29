@@ -1,0 +1,39 @@
+name: Unzip app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract zip into repository root
+        run: |
+          set -e
+          mkdir -p /tmp/extracted
+          unzip -o tas3ir-azm.zip -d /tmp/extracted
+          find /tmp/extracted -maxdepth 3 -print
+          if [ -f /tmp/extracted/index.html ]; then
+            src=/tmp/extracted
+          else
+            found=$(find /tmp/extracted -name index.html | head -n 1)
+            if [ -n "$found" ]; then
+              src=$(dirname "$found")
+            else
+              src=/tmp/extracted
+            fi
+          fi
+          cp -a "$src"/. .
+          rm -rf __MACOSX .DS_Store
+          rm -f tas3ir-azm.zip
+          rm -f .github/workflows/unzip.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Extract tas3ir app"
+          git push
