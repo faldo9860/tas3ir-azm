@@ -9,41 +9,137 @@ function raw(r){if(state[r]!==undefined&&state[r]!=='')return parseFloat(state[r
 let cache={},busy=new Set();
 function v(r){if(r in cache)return cache[r];if(busy.has(r))return 0;busy.add(r);let x;try{x=FORMULAS[r]?Function('v','sumV','return ('+FORMULAS[r]+')')(v,sumV):raw(r)}catch(e){x=0}busy.delete(r);cache[r]=isFinite(x)?x:0;return cache[r]}
 function sumV(c,a,b){let s=0;for(let i=a;i<=b;i++)s+=v(c+i);return s}
-const fmt=n=>new Intl.NumberFormat('ar-SA',{maximumFractionDigits:2}).format(n||0);
+const fmt=n=>new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(n||0);
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function inp(r){let val=state[r]!==undefined?state[r]:(CONSTS[r]!==undefined?CONSTS[r]:'');return `<input inputmode="decimal" type="number" step="any" data-ref="${r}" value="${val}" placeholder="0">`}
-function cell(r){return isInput(r)?inp(r):`<span class="out" data-out="${r}">${fmt(v(r))}</span>`}
-function table(head,rows){return `<div style="overflow-x:auto"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`}
-function rowsRange(a,b,labelCol,cols){let out=[];for(let r=a;r<=b;r++){if(!LABELS[labelCol+r])continue;out.push(`<tr><td>${esc(LABELS[labelCol+r])}</td>${cols.map(c=>`<td>${typeof c==='function'?c(r):cell(c+r)}</td>`).join('')}</tr>`)}return out}
-function section(id,title,inner){return `<section class="section ${tab===id?'on':''}" id="sec-${id}"><div class="card"><h2>${title}</h2>${inner}</div></section>`}
+function out(r,money){return `<span class="out" data-out="${r}"${money?' data-money="1"':''}>${fmt(v(r))}${money?' ريال':''}</span>`}
+function field(label,inner){return `<div class="field"><span class="flabel">${label}</span>${inner}</div>`}
+function fcell(label,r){return field(label,isInput(r)?inp(r):`<div class="oval">${out(r)}</div>`)}
+function item(name,unit,fields,costRef){
+ return `<div class="item"><div class="item-head"><span class="item-name">${esc(name)}</span>${unit?`<span class="unit">${esc(unit)}</span>`:''}</div><div class="fields">${fields.join('')}</div>${costRef?`<div class="item-cost"><span>التكلفة</span>${out(costRef,true)}</div>`:''}</div>`;
+}
+function itemsRange(a,b,labelCol,unitCol,make){
+ let outHtml=[];for(let r=a;r<=b;r++){if(!LABELS[labelCol+r])continue;outHtml.push(make(r,LABELS[labelCol+r],unitCol?LABELS[unitCol+r]:''))}return outHtml.join('');
+}
+function group(title,inner,open){return `<details class="group"${open?' open':''}><summary>${title}</summary><div class="group-body">${inner}</div></details>`}
+function totalBar(label,ref){return `<div class="totalbar"><span>${label}</span>${out(ref,true)}</div>`}
+function section(id,inner){return `<section class="section ${tab===id?'on':''}" id="sec-${id}">${inner}</section>`}
+function pageTitle(t,sub){return `<div class="page-title"><h2>${t}</h2>${sub?`<p>${sub}</p>`:''}</div>`}
+const ICONS={
+ summary:'<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>',
+ project:'<svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>',
+ carpenter:'<svg viewBox="0 0 24 24"><path d="M14 4l6 6-9 9H5v-6zM12 6l6 6"/></svg>',
+ blacksmith:'<svg viewBox="0 0 24 24"><path d="M4 20L20 4M4 4h7M4 4v7M20 20h-7M20 20v-7"/></svg>',
+ builder:'<svg viewBox="0 0 24 24"><path d="M3 9h18M3 15h18M3 9v6M21 9v6M9 9v6M15 9v6M3 15v4h18v-4M3 9V5h18v4"/></svg>',
+ more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+ inputs:'<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+ materials:'<svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg>',
+ payments:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>'
+};
 function render(){
  cache={};
- const prices=[[4,'G4'],[5,'G5'],[6,'G6'],[7,'G7'],[8,'G8']].map(([r,g])=>`<div class="row"><label>${esc(LABELS['E'+r])} <span class="unit">ريال</span></label>${inp(g)}</div>`).join('');
- const totals=[[4,'N4'],[5,'N5'],[6,'N6'],[7,'N7'],[8,'N8'],[9,'N9']].map(([r,n])=>`<div class="row"><label>${esc(LABELS['J'+r])}</label><span class="out" data-out="${n}">${fmt(v(n))} ريال</span></div>`).join('');
- let html=`<header><div class="logo">ع</div><div style="flex:1"><h1>تسعير مصنعية العظم</h1><div class="sub">نفس حسابات ملف الإكسيل — الحفظ تلقائي</div></div></header><main>`;
- html+=`<div class="card"><h2>اسم المشروع</h2><input id="proj" type="text" placeholder="اسم المشروع" value="${esc(state.__project||'')}" style="text-align:right;background:#fff"></div>`;
- html+=section('summary','الملخص والأسعار',prices+totals)+`<section class="section ${tab==='summary'?'on':''}"><div class="card profit"><h2>إجمالي ربح المشروع</h2><div class="big"><span data-out="N10">${fmt(v('N10'))}</span> ريال</div></div><div class="actions"><button class="btn" onclick="window.print()">طباعة الملخص</button><button class="btn light" id="reset">تصفير</button></div></section>`;
- html+=section('project','حصر كميات المشروع',table(['البند','الوحدة','الكمية','السعر','التكلفة'],rowsRange(15,31,'B',[r=>esc(LABELS['C'+r]||''),'D','E','F']))+`<div class="total"><span>الإجمالي</span><span data-out="N4">${fmt(v('N4'))} ريال</span></div>`);
- html+=section('carpenter','حصر كميات النجار',table(['البند','الوحدة','الكمية','السعر','التكلفة'],rowsRange(15,31,'I',[r=>esc(LABELS['J'+r]||''),'K','L','M']))+`<div class="total"><span>الإجمالي</span><span data-out="N5">${fmt(v('N5'))} ريال</span></div><p class="muted">كميات الأسقف تخصم منها الفتحات تلقائيًا كما في الإكسيل.</p>`);
- html+=section('blacksmith','حصر كميات الحداد (متر مكعب)',table(['البند','السمك','المسطح','الحجم م³','السعر','التكلفة'],rowsRange(35,64,'B',['C','D',r=>`<span class="out" data-vol="${r}">${fmt(v('C'+r)*v('D'+r))}</span>`,'E','F']))+`<div class="total"><span>الإجمالي</span><span data-out="N6">${fmt(v('N6'))} ريال</span></div>`);
- html+=section('builder','حصر كميات البنا (متر مسطح)',table(['البند','الطول','الارتفاع','السعر','التكلفة'],rowsRange(35,50,'I',['J','K','L','M']))+`<div class="total"><span>الإجمالي</span><span data-out="N7">${fmt(v('N7'))} ريال</span></div>`);
- let openings=rowsRange(16,21,'O',[r=>esc(LABELS['P'+r]||''),'Q']);
- let inputs=rowsRange(26,39,'O',['P',r=>r===38?'—':cell('Q'+r)]);
- html+=section('inputs','الفتحات والمدخلات',`<h3>حصر فتحات المشروع</h3>`+table(['البند','الوحدة','الكمية'],openings)+`<h3>حصر مدخلات</h3>`+table(['البند','المدخلات / العدد','الارتفاع'],inputs));
- let purchase=rowsRange(68,81,'B',[r=>FORMULAS['C'+r]||CONSTS['C'+r]!==undefined?cell('C'+r):esc(LABELS['C'+r]||''),'D','E','F']);
- let buyRent=rowsRange(98,101,'B',['C','D','E','F']);
- let rental=rowsRange(54,97,'I',['J','K','L','M']);
- let rentTotals=rowsRange(98,101,'I',[r=>`<span class="out" data-out="M${r}">${fmt(v('M'+r))}</span>`]);
- html+=section('materials','المواد والإيجار',`<h3>حصر مواد الشراء</h3>`+table(['البند','العدد','الكمية','السعر','التكلفة'],purchase)+`<div class="total"><span>إجمالي مواد الشراء</span><span data-out="N9">${fmt(v('N9'))} ريال</span></div><h3>تكلفة شراء مواد الإيجار</h3>`+table(['البند','العدد','الكمية','السعر','التكلفة'],buyRent)+`<h3>حصر مواد الإيجار</h3>`+table(['البند','الحطات / المسطح','الكمية','السعر','التكلفة'],rental)+`<h3>إجماليات الإيجار</h3>`+table(['البند','التكلفة'],rentTotals)+`<div class="total"><span>إجمالي إيجارات المواد</span><span data-out="N8">${fmt(v('N8'))} ريال</span></div>`);
- let pays=rowsRange(45,52,'O',['P','Q','R','S']);
- html+=section('payments','دفعات النجار',table(['البند','الكمية','السعر','التكلفة','الدفعات'],pays)+`<div class="total"><span>إجمالي التكلفة</span><span data-out="R53">${fmt(v('R53'))} ريال</span></div><div class="total"><span>إجمالي الدفعات</span><span data-out="S53">${fmt(v('S53'))} ريال</span></div><div class="total"><span>المتبقي (الدفعات − التكلفة)</span><span data-out="T53">${fmt(v('T53'))} ريال</span></div>`);
- html+=`<section class="section" id="printSec"><div class="card"><h2>ملخص تسعير مصنعية العظم ${esc(state.__project||'')}</h2>${totals}<div class="row"><label>إجمالي ربح المشروع</label><span class="out" data-out="N10">${fmt(v('N10'))} ريال</span></div></div></section>`;
+ const moreTabs=['inputs','materials','payments'];
+ const navTab=moreTabs.includes(tab)?'more':tab;
+ let html=`<header><div class="logo">ع</div><div class="head-text"><h1>تسعير مصنعية العظم</h1><div class="sub">الحفظ تلقائي على جهازك</div></div></header><main>`;
+
+ /* الملخص */
+ const prices=[[4,'G4','شامل'],[5,'G5','نجار'],[6,'G6','حداد'],[7,'G7','بنا داخلي'],[8,'G8','بنا خارجي']]
+  .map(([r,g,short])=>`<div class="price"><span class="price-name">${short}</span><span class="price-unit">${esc(LABELS['E'+r])}</span>${inp(g)}<span class="price-cur">ريال</span></div>`).join('');
+ const totals=[[4,'N4'],[5,'N5'],[6,'N6'],[7,'N7'],[8,'N8'],[9,'N9']]
+  .map(([r,n])=>`<div class="sumrow"><span>${esc(LABELS['J'+r])}</span>${out(n,true)}</div>`).join('');
+ html+=section('summary',
+  `<div class="card proj-card"><label class="flabel" for="proj">اسم المشروع</label><input id="proj" type="text" placeholder="اكتب اسم المشروع" value="${esc(state.__project||'')}"></div>
+   <div class="profit-card"><span class="profit-label">إجمالي ربح المشروع</span><div class="profit-num">${out('N10',true)}</div></div>
+   <div class="card"><h3 class="card-title">الأسعار</h3><div class="prices">${prices}</div></div>
+   <div class="card"><h3 class="card-title">إجماليات المشروع</h3>${totals}</div>
+   <div class="actions"><button class="btn" onclick="window.print()">طباعة الملخص</button><button class="btn light" id="reset">تصفير</button></div>`);
+
+ /* المشروع */
+ const projItem=(r,name,unit)=>item(name,unit,[fcell('الكمية','D'+r),field('السعر',`<div class="oval">${out('E'+r)}</div>`)],'F'+r);
+ html+=section('project',pageTitle('حصر كميات المشروع','اكتب الكمية، والتكلفة تتحسب لوحدها')
+  +group('خزانات ومسبح وأحواض',itemsRange(15,18,'B','C',projItem),true)
+  +group('الأسقف',itemsRange(19,24,'B','C',projItem),true)
+  +group('السور والسترة وباقي البنود',itemsRange(25,31,'B','C',projItem),true)
+  +totalBar('إجمالي تكلفة المشروع','N4'));
+
+ /* النجار */
+ const carpItem=(r,name,unit)=>item(name,unit,[fcell('الكمية','K'+r),field('السعر',`<div class="oval">${out('L'+r)}</div>`)],'M'+r);
+ html+=section('carpenter',pageTitle('حصر كميات النجار','كميات الأسقف ينخصم منها الفتحات تلقائيًا')
+  +group('خزانات ومسبح وأحواض',itemsRange(15,18,'I','J',carpItem),true)
+  +group('الأسقف',itemsRange(19,24,'I','J',carpItem),true)
+  +group('السور والسترة وباقي البنود',itemsRange(25,31,'I','J',carpItem),true)
+  +totalBar('إجمالي تكلفة النجار','N5'));
+
+ /* الحداد */
+ const smithItem=(r,name)=>item(name,'متر مكعب',[
+   fcell('السمك','C'+r),fcell('المسطح','D'+r),
+   field('الحجم م³',`<div class="oval"><span class="out" data-vol="${r}">${fmt(v('C'+r)*v('D'+r))}</span></div>`),
+   field('السعر',`<div class="oval">${out('E'+r)}</div>`)],'F'+r);
+ html+=section('blacksmith',pageTitle('حصر كميات الحداد','بالمتر المكعب: السمك × المسطح')
+  +group('اللبشة والقواعد والجدران',itemsRange(35,39,'B',null,smithItem),true)
+  +group('الأعمدة',itemsRange(40,45,'B',null,smithItem),true)
+  +group('الأسقف',itemsRange(46,51,'B',null,smithItem),true)
+  +group('السور والخزانات والمسبح والأحواض',itemsRange(52,64,'B',null,smithItem))
+  +totalBar('إجمالي تكلفة الحداد','N6'));
+
+ /* البنا */
+ const builderItem=(r,name)=>item(name,'متر مسطح',[fcell('الطول','J'+r),fcell('الارتفاع','K'+r),field('السعر',`<div class="oval">${out('L'+r)}</div>`)],'M'+r);
+ html+=section('builder',pageTitle('حصر كميات البنا','بالمتر المسطح: الطول × الارتفاع')
+  +group('خزانات ومسبح وأحواض',itemsRange(35,40,'I',null,builderItem),true)
+  +group('القبو',itemsRange(41,44,'I',null,builderItem),true)
+  +group('الأدوار والسور والسترة',itemsRange(45,50,'I',null,builderItem),true)
+  +totalBar('إجمالي تكلفة البنا','N7'));
+
+ /* المزيد */
+ const menu=[['inputs','الفتحات والمدخلات','فتحات الأسقف وأعداد الأعمدة والجدران'],
+             ['materials','المواد والإيجار','مواد الشراء والجاكات والقمط والكليبسات'],
+             ['payments','دفعات النجار','المستحق والمدفوع والمتبقي']]
+  .map(([id,t,s])=>`<button class="menu-item" data-tab="${id}"><span class="menu-icon">${ICONS[id]}</span><span class="menu-text"><b>${t}</b><small>${s}</small></span><span class="chev">‹</span></button>`).join('');
+ html+=section('more',pageTitle('المزيد','')+`<div class="card menu">${menu}</div>`);
+
+ const back=`<button class="back" data-tab="more">› المزيد</button>`;
+
+ /* الفتحات والمدخلات */
+ const openItem=(r,name,unit)=>item(name,unit,[fcell('الكمية','Q'+r)],null);
+ const inputItem=(r,name)=>item(name,'',[fcell('المدخلات / العدد','P'+r),r===38?field('الارتفاع','<div class="oval">—</div>'):fcell('الارتفاع','Q'+r)],null);
+ html+=section('inputs',back+pageTitle('الفتحات والمدخلات','')
+  +group('حصر فتحات المشروع',itemsRange(16,21,'O','P',openItem),true)
+  +group('الأعمدة',itemsRange(26,32,'O',null,inputItem),true)
+  +group('الجدران وقطاع الميدة وخشب البليوت',itemsRange(33,39,'O',null,inputItem),true));
+
+ /* المواد والإيجار */
+ const matItem=(cols)=>(r,name)=>item(name,'',cols.map(([label,c])=>(c==='C'&&LABELS['C'+r]&&!FORMULAS['C'+r]&&CONSTS['C'+r]===undefined)?field(label,`<div class="oval">${esc(LABELS['C'+r])}</div>`):fcell(label,c+r)),'F'+r);
+ const rentItem=(r,name)=>item(name,'',[fcell('الحطات / المسطح','J'+r),fcell('الكمية','K'+r),field('السعر',`<div class="oval">${out('L'+r)}</div>`)],'M'+r);
+ const rentTotal=(r,name)=>`<div class="sumrow"><span>${esc(name)}</span>${out('M'+r,true)}</div>`;
+ html+=section('materials',back+pageTitle('المواد والإيجار','')
+  +group('حصر مواد الشراء',itemsRange(68,81,'B',null,matItem([['العدد','C'],['الكمية','D'],['السعر','E']])),true)
+  +totalBar('إجمالي مواد الشراء','N9')
+  +group('تكلفة شراء مواد الإيجار',itemsRange(98,101,'B',null,matItem([['العدد','C'],['الكمية','D'],['السعر','E']])))
+  +group('إيجار الخزانات والمسبح والميد',itemsRange(54,61,'I',null,rentItem))
+  +group('إيجار القبو 2',itemsRange(62,68,'I',null,rentItem))
+  +group('إيجار القبو 1',itemsRange(69,75,'I',null,rentItem))
+  +group('إيجار الأرضي والأول والثاني والملحق',itemsRange(76,91,'I',null,rentItem))
+  +group('إيجار جاكات الأسقف',itemsRange(92,97,'I',null,rentItem))
+  +`<div class="card"><h3 class="card-title">إجماليات الإيجار</h3>${itemsRange(98,101,'I',null,rentTotal)}</div>`
+  +totalBar('إجمالي إيجارات المواد','N8'));
+
+ /* الدفعات */
+ const payItem=(r,name)=>item(name,'',[fcell('الكمية','P'+r),field('السعر',`<div class="oval">${out('Q'+r)}</div>`),fcell('الدفعات','S'+r)],'R'+r);
+ html+=section('payments',back+pageTitle('دفعات النجار','')
+  +group('البنود',itemsRange(45,52,'O',null,payItem),true)
+  +totalBar('إجمالي التكلفة','R53')
+  +totalBar('إجمالي الدفعات','S53')
+  +totalBar('المتبقي (الدفعات − التكلفة)','T53'));
+
+ /* الطباعة */
+ html+=`<section class="section" id="printSec"><div class="card"><h3 class="card-title">ملخص تسعير مصنعية العظم ${esc(state.__project||'')}</h3>${totals}<div class="sumrow strong"><span>إجمالي ربح المشروع</span>${out('N10',true)}</div></div></section>`;
  html+='</main>';
- const tabs=[['summary','الملخص'],['project','المشروع'],['carpenter','النجار'],['blacksmith','الحداد'],['builder','البنا'],['inputs','المدخلات'],['materials','المواد'],['payments','الدفعات']];
- html+=`<nav>${tabs.map(([id,t])=>`<button data-tab="${id}" class="${tab===id?'on':''}">${t}</button>`).join('')}</nav>`;
+
+ const tabs=[['summary','الملخص'],['project','المشروع'],['carpenter','النجار'],['blacksmith','الحداد'],['builder','البنا'],['more','المزيد']];
+ html+=`<nav>${tabs.map(([id,t])=>`<button data-tab="${id}" class="${navTab===id?'on':''}"><span class="nav-icon">${ICONS[id]}</span><span>${t}</span></button>`).join('')}</nav>`;
  document.getElementById('app').innerHTML=html; bind();
 }
-function refresh(){cache={};document.querySelectorAll('[data-out]').forEach(el=>{let r=el.dataset.out;el.textContent=fmt(v(r))+(el.textContent.includes('ريال')?' ريال':'')});document.querySelectorAll('[data-vol]').forEach(el=>{let r=el.dataset.vol;el.textContent=fmt(v('C'+r)*v('D'+r))})}
+function refresh(){cache={};document.querySelectorAll('[data-out]').forEach(el=>{el.textContent=fmt(v(el.dataset.out))+(el.dataset.money?' ريال':'')});document.querySelectorAll('[data-vol]').forEach(el=>{let r=el.dataset.vol;el.textContent=fmt(v('C'+r)*v('D'+r))})}
 function save(){localStorage.setItem('tas3ir-azm-v1',JSON.stringify(state))}
 function bind(){
  document.querySelectorAll('input[data-ref]').forEach(el=>el.addEventListener('input',()=>{state[el.dataset.ref]=el.value;save();refresh()}));
