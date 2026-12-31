@@ -52,7 +52,8 @@ function render(){
    <div class="profit-card"><span class="profit-label">إجمالي ربح المشروع</span><div class="profit-num">${out('N10',true)}</div></div>
    <div class="card"><h3 class="card-title">الأسعار</h3><div class="prices">${prices}</div></div>
    <div class="card"><h3 class="card-title">إجماليات المشروع</h3>${totals}</div>
-   <div class="actions"><button class="btn" onclick="window.print()">طباعة الملخص</button><button class="btn light" id="reset">تصفير</button></div>`);
+   <div class="actions"><button class="btn" onclick="window.print()">طباعة الملخص</button><button class="btn light" id="reset">تصفير</button></div>
+   <div class="actions"><button class="btn light" id="backup">حفظ نسخة احتياطية</button><button class="btn light" id="restore">استرجاع نسخة</button><input type="file" id="restoreFile" accept=".json,application/json" hidden></div>`);
 
  /* المشروع */
  const projItem=(r,name,unit)=>item(name,unit,[fcell('الكمية','D'+r),field('السعر',`<div class="oval">${out('E'+r)}</div>`)],'F'+r);
@@ -146,6 +147,9 @@ function bind(){
  let p=document.getElementById('proj'); if(p)p.addEventListener('input',()=>{state.__project=p.value;save()});
  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;state.__tab=tab;save();render();window.scrollTo(0,0)});
  let r=document.getElementById('reset'); if(r)r.onclick=()=>{if(confirm('تصفير كل المدخلات؟')){state={__tab:'summary'};save();render()}};
+ let bk=document.getElementById('backup'); if(bk)bk.onclick=()=>{let blob=new Blob([JSON.stringify({app:'tas3ir-azm',version:1,exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tas3ir-azm-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+ let rs=document.getElementById('restore'),rf=document.getElementById('restoreFile');
+ if(rs&&rf){rs.onclick=()=>rf.click();rf.onchange=()=>{let f=rf.files[0];if(!f)return;f.text().then(t=>{let d=JSON.parse(t);let st=d&&d.app==='tas3ir-azm'?d.state:d;if(!st||typeof st!=='object'||Array.isArray(st))throw 0;if(confirm('استرجاع النسخة دي هيبدّل المدخلات الحالية، أكمل؟')){state=st;tab=state.__tab||'summary';save();render()}}).catch(()=>alert('الملف ده مش نسخة احتياطية من تطبيق التسعير'))}};
 }
 render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
